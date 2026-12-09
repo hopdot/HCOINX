@@ -5,6 +5,7 @@ on:
     branches:
       - HCX
       - feature/hcoinx-slack-operations
+      - feature/registry-api-contract-deployment
     paths:
       - "integrations/terrebonne-registry-slack/**"
       - ".github/workflows/hcoinx-slack-ops.yml"
