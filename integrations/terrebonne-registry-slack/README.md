@@ -3,61 +3,87 @@
 Repository: https://github.com/hopdot/HCOINX  
 Integration path: integrations/terrebonne-registry-slack
 
-This service adds a Slack operations bot and a static browser dashboard. Slack is an operator interface; the Terrebonne registry API remains the system of record.
+This service adds a Slack operations bot and a static browser dashboard. The Terrebonne Parish School & Bus Registry API is the system of record.
 
-## Included
-- Slack Socket Mode bot with /hcoinx and /registry slash commands
-- App-mention response
-- Public school and bus-route lookups using a strict field allow-list
-- Public-record request submission and tracking-reference response
-- Daily aggregate registry digest to a configured Slack channel
-- JSON-like operational audit events in process logs
-- Slack app manifest, Dockerfile, Render blueprint, and GitHub Actions validation
+## Verified API contract
 
-## Slack command guide
-- /hcoinx help — command guide
-- /hcoinx status — bot and integration configuration status
-- /hcoinx registry schools — public school register
-- /hcoinx registry buses — public bus-route register
-- /hcoinx registry report — aggregate counts
-- /hcoinx registry request <description> — submit a request
-- /registry schools|buses|report|request <description> — shortcut
+The supplied `terrebonne_registry_api.zip` source package was inspected. Its public routes are:
 
-Request descriptions are limited to 8–500 characters. Do not put student names, student IDs, dates of birth, home addresses, attendance, individual bus assignments, or other sensitive personal information into Slack requests.
+| Method | Route | Use |
+|---|---|---|
+| GET | `/health` | API health |
+| GET | `/api/v1/schools` | School directory |
+| GET | `/api/v1/buses` | Approved bus fleet |
+| GET | `/api/v1/route-metrics?school_year=2026-2027` | Approved aggregate route metrics |
+| GET | `/api/v1/reports/summary?school_year=2026-2027` | Aggregate dashboard/digest summary |
+| POST | `/api/v1/requests` | Log a public-records request |
+| GET | `/api/v1/requests/{tracking_number}` | Check request status |
+
+Public read routes and public request logging do not require a bearer token. Administrative data-entry and status-update routes require `Authorization: Bearer <ADMIN_API_KEY>`. The Slack bot uses only the public routes. `REGISTRY_API_TOKEN` is optional and should not be an admin key unless there is a specific approved reason.
+
+The API package contains application code and tests, not current district records. An empty database will return empty lists and zero approved metrics. That is not a statement about actual district totals.
+
+## Slack commands
+
+- `/hcoinx help` — command guide
+- `/hcoinx status` — bot and API configuration status
+- `/hcoinx registry schools` — public school directory
+- `/hcoinx registry buses` — approved fleet
+- `/hcoinx registry routes` — approved route metrics
+- `/hcoinx registry report` — aggregate summary
+- `/hcoinx registry request <description>` — log a public-records request
+- `/registry schools|buses|routes|report|request <description>` — shortcut
+
+Request descriptions are limited to 10–500 characters. Do not put student names, student IDs, dates of birth, home addresses, attendance, individual bus assignments, parent/guardian contact details, disability information, or other protected personal information into Slack.
+
+The API tracker logs a request internally; it does **not** submit a formal legal public-records request to the School Board.
 
 ## Slack app setup
+
 1. Open https://api.slack.com/apps and choose Create New App → From an app manifest.
-2. Select the HCOINX workspace and paste slack-app-manifest.json.
-3. Review the requested scopes: commands, chat:write, app_mentions:read.
-4. Enable Socket Mode in Slack app settings.
-5. Create an app-level token with connections:write. Keep its xapp token private.
-6. Install the app to the workspace and copy the bot token (xoxb), app-level token (xapp), and signing secret.
-7. Create approved channels such as #hcoinx-ops, #hcoinx-alerts, #hcoinx-registry, #hcoinx-dev, and #hcoinx-compliance.
-8. Invite the bot to the channels where it should operate. Set SLACK_ALLOWED_CHANNEL_IDS to the approved channel IDs; leave blank only for a deliberate all-channel deployment.
-9. Configure the slash commands if the manifest import did not create them.
+2. Select the HCOINX workspace and paste `slack-app-manifest.json`.
+3. Review scopes: `commands`, `chat:write`, `app_mentions:read`.
+4. Enable Socket Mode.
+5. Create an app-level token with `connections:write`.
+6. Install the app and place the bot token, app token, and signing secret in Render secret environment variables.
+7. Create approved channels such as `#hcoinx-ops`, `#hcoinx-alerts`, `#hcoinx-registry`, `#hcoinx-dev`, and `#hcoinx-compliance`.
+8. Invite the bot only to approved channels and set `SLACK_ALLOWED_CHANNEL_IDS` to their channel IDs.
 
 ## Environment configuration
-Copy .env.example to .env for local testing. Never commit .env.
 
-Required:
-- SLACK_BOT_TOKEN
-- SLACK_APP_TOKEN
-- SLACK_SIGNING_SECRET
+Required for the Slack worker:
+- `SLACK_BOT_TOKEN`
+- `SLACK_APP_TOKEN`
+- `SLACK_SIGNING_SECRET`
+- `REGISTRY_API_BASE_URL` — public HTTPS URL for the registry API
 
-Registry integration:
-- REGISTRY_API_BASE_URL — HTTPS base URL
-- REGISTRY_API_TOKEN — least-privilege bearer token
-- REGISTRY_SCHOOLS_PATH, REGISTRY_BUSES_PATH, REGISTRY_REQUESTS_PATH — verify these against the actual registry OpenAPI schema before enabling commands
+Optional:
+- `REGISTRY_API_TOKEN` — only if the API gateway explicitly requires a token for public routes
+- `SLACK_ALLOWED_CHANNEL_IDS` — comma-separated allow-list; configure this for production
+- `DIGEST_CHANNEL_ID` — approved Slack channel for the daily digest
+- `DIGEST_HOUR` — local hour, 0–23 (default 8)
+- `TIMEZONE` — default `America/Chicago`
+- `REGISTRY_SCHOOL_YEAR` — default `2026-2027`
 
-Automation:
-- DIGEST_CHANNEL_ID — private or approved channel ID for daily digest
-- DIGEST_HOUR — local hour, 0–23 (default 8)
-- TIMEZONE — default America/Chicago
-- SLACK_ALLOWED_CHANNEL_IDS — comma-separated allowed channel IDs
+The verified path defaults are in `.env.example` and `render.yaml`.
 
-The current sample route paths are placeholders. They must be checked against the real registry API. If no registry API credentials are configured, the Slack bot still starts, but registry commands return a configuration error and the daily digest remains disabled.
+## Deploy on Render
+
+The Render blueprint in this folder defines the long-running Docker worker and static dashboard. It does not create the registry API itself.
+
+1. Connect the `hopdot/HCOINX` GitHub repository to Render.
+2. Create a Blueprint deployment using branch `HCX` and this `render.yaml`.
+3. Add the Slack secrets and the public HTTPS registry API URL to the worker environment.
+4. Set `SLACK_ALLOWED_CHANNEL_IDS` and `DIGEST_CHANNEL_ID` after creating the Slack channels.
+5. Deploy the worker and static dashboard.
+6. Set the dashboard's API base URL to the registry API's public HTTPS URL.
+7. Configure the registry API's `CORS_ORIGINS` to the exact Render dashboard origin.
+8. Confirm `/health` returns `{"status":"ok"}`, then test schools, buses, routes, report, and request logging.
+
+The registry API source is supplied separately in `terrebonne_registry_api.zip`. Deploy it as a Docker web service with a persistent disk mounted at `/data`; set `DATABASE_PATH=/data/terrebonne_registry.db`, a strong random `ADMIN_API_KEY`, `APP_ENV=production`, and the exact dashboard origin in `CORS_ORIGINS`. Do not expose the SQLite database or admin key. Configure backups, monitoring, rate limiting, secret rotation, and access reviews before production use.
 
 ## Local run
+
 Python 3.12 is recommended.
 
     cd integrations/terrebonne-registry-slack
@@ -65,43 +91,29 @@ Python 3.12 is recommended.
     source .venv/bin/activate
     pip install -r requirements.txt
     cp .env.example .env
-    # Edit .env with actual credentials and verified registry endpoints.
+    # Add real Slack credentials and the registry API HTTPS URL to .env.
     python app.py
 
-## Deploy on Render
-1. Push this branch to GitHub.
-2. In Render, choose New → Blueprint and select this repository.
-3. Point Render to integrations/terrebonne-registry-slack/render.yaml if prompted.
-4. Create the worker and static-site services.
-5. Enter the required Slack and registry secrets in the worker environment settings.
-6. Set DIGEST_CHANNEL_ID and SLACK_ALLOWED_CHANNEL_IDS after creating the Slack channels.
-7. Deploy the worker and static site.
-8. Open the static-site URL Render assigns and test the dashboard after setting its public HTTPS API URL and confirmed public endpoints.
-9. Confirm the worker logs show Socket Mode connected and, if enabled, the daily digest scheduled.
-
-The worker is long-running and must not be deployed as a serverless function. Keep secrets only in the worker's secret environment. The dashboard must use public read-only endpoints; never put a bearer token in browser JavaScript.
-
-## GitHub validation
-The workflow in .github/workflows/hcoinx-slack-ops.yml runs syntax and manifest checks on pushes and pull requests. It does not install the Slack app or deploy services.
-
 ## Privacy and operational controls
-- Only allow-listed aggregate/public fields are rendered in Slack.
-- Never add student-level PII or private transport assignments to the bot's output.
+
+- Slack output is restricted to allow-listed aggregate/public fields.
+- The API's public bus and metric routes expose only records marked approved.
+- Never place student-level information or private transport assignments in Slack.
 - Restrict bot membership to approved operational channels.
-- Use a dedicated read-only registry token for GETs and a separately scoped request-submission credential if the API supports it.
-- Configure API-side authentication, rate limiting, request validation, retention, and audit logs.
-- Route service logs to a retained log service; container-local logs may be ephemeral.
-- Rotate Slack and registry tokens if exposed. Do not paste tokens into GitHub issues or chat.
+- Keep all credentials in the hosting provider's secret environment, never in GitHub or browser JavaScript.
+- The API's admin key is for administrator operations, not for the Slack bot.
+- Apply API-side rate limits, abuse protection, database backups, retention rules, and monitoring.
 
-## Production acceptance checklist
-- [ ] Confirm API routes and response schemas from the registry OpenAPI document.
-- [ ] Confirm public fields and privacy policy with the registry data owner.
-- [ ] Test schools, buses, report, and request against a staging API.
-- [ ] Verify approved-channel restrictions and Slack command responses.
-- [ ] Confirm daily digest delivery and local timezone.
-- [ ] Verify dashboard CORS and public endpoint availability.
-- [ ] Review Slack scopes and remove unused permissions.
-- [ ] Confirm log retention, rate limits, and incident response owner.
+## Validation and production acceptance
 
-## Scope and current status
-The repository files implement the integration. A live Slack workspace installation and live dashboard deployment still require workspace admin authorization, real credentials, and a reachable registry API. This project does not claim those external steps have happened automatically.
+- [ ] Registry API source tests pass.
+- [ ] API is deployed with persistent storage and HTTPS.
+- [ ] API CORS allows only the dashboard origin.
+- [ ] Slack app is installed and Socket Mode connects.
+- [ ] Approved-channel restrictions are tested.
+- [ ] Schools, buses, routes, summary, and request logging are tested against the live API.
+- [ ] Daily digest delivery and timezone are verified.
+- [ ] District records are loaded only after source verification and publication/privacy approval.
+- [ ] Log retention, backups, rate limits, and incident response owner are confirmed.
+
+A code merge is not proof of a live Slack installation or a live Render deployment. Those require connected accounts, secrets, and a reachable API service.
