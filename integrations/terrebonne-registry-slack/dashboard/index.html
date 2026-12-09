@@ -1,35 +1,89 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Terrebonne Registry Operations</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terrebonne Registry Operations</title>
 <style>
-:root{font-family:Inter,system-ui,Arial,sans-serif;color:#172033;background:#f3f6fb}body{margin:0}.top{background:#101d35;color:white;padding:26px max(22px,calc((100% - 1120px)/2))}main{max-width:1120px;margin:28px auto;padding:0 18px}.muted{color:#64748b}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.card{background:white;border:1px solid #e1e8f0;border-radius:14px;padding:20px;box-shadow:0 4px 16px #152b4d0b}.kpi{font-size:32px;font-weight:750;margin:8px 0}.status{display:inline-block;padding:5px 10px;border-radius:20px;background:#fff2d6;color:#825500;font-size:12px}button{background:#155eef;color:white;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}input{padding:10px;border:1px solid #cbd5e1;border-radius:8px;width:min(520px,90%)}pre{white-space:pre-wrap;overflow-wrap:anywhere}.wide{margin-top:16px}
-</style></head><body>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#172033;background:#f3f6fb}
+body{margin:0}.top{background:#101d35;color:white;padding:26px max(22px,calc((100% - 1120px)/2))}
+main{max-width:1120px;margin:28px auto;padding:0 18px}.muted{color:#64748b}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.card{background:white;border:1px solid #e1e8f0;border-radius:14px;padding:20px;box-shadow:0 4px 16px #152b4d0b}
+.kpi{font-size:32px;font-weight:750;margin:8px 0}.status{display:inline-block;padding:5px 10px;border-radius:20px;background:#fff2d6;color:#825500;font-size:12px}
+button{background:#155eef;color:white;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}
+input{padding:10px;border:1px solid #cbd5e1;border-radius:8px;width:min(520px,90%)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}.wide{margin-top:16px}
+</style>
+</head>
+<body>
 <header class="top"><h1>Terrebonne Parish Registry</h1><div>HCOINX Operations Center · School & Bus Register</div></header>
-<main><p><span class="status" id="state">Not connected — configuration required</span></p>
+<main>
+<p><span class="status" id="state">Not connected — configuration required</span></p>
 <section class="grid">
-<div class="card"><div class="muted">Public school records</div><div class="kpi" id="schools">—</div><div class="muted">Configured public endpoint</div></div>
-<div class="card"><div class="muted">Public bus-route records</div><div class="kpi" id="buses">—</div><div class="muted">Configured public endpoint</div></div>
+<div class="card"><div class="muted">Open schools</div><div class="kpi" id="schools">—</div><div class="muted">Registry summary</div></div>
+<div class="card"><div class="muted">Active approved buses</div><div class="kpi" id="buses">—</div><div class="muted">Registry summary</div></div>
+<div class="card"><div class="muted">Approved enrollment total</div><div class="kpi" id="enrollment">—</div><div class="muted">Selected school year</div></div>
 <div class="card"><div class="muted">API status</div><div class="kpi" id="api">Unknown</div><div class="muted">Connection check</div></div>
-<div class="card"><div class="muted">Privacy mode</div><div class="kpi">On</div><div class="muted">Student-level fields excluded</div></div></section>
-<section class="card wide"><h2>Connect registry API</h2><p class="muted">Enter public HTTPS endpoints only. Do not paste API secrets into this browser page.</p>
-<p><input id="base" placeholder="https://your-registry-api.example.org"></p><p><input id="schoolPath" value="/api/public/schools" aria-label="Schools endpoint"></p><p><input id="busPath" value="/api/public/buses" aria-label="Buses endpoint"></p><button onclick="loadRegistry()">Connect and refresh</button></section>
-<section class="card wide"><h2>Public school register</h2><pre id="schoolRows" class="muted">Waiting for configuration.</pre></section>
-<section class="card wide"><h2>Public bus register</h2><pre id="busRows" class="muted">Waiting for configuration.</pre></section>
-<section class="card wide"><h2>Operational notes</h2><p class="muted">Request tracking and Slack commands run through the server-side adapter. Verify API paths and public fields against the registry OpenAPI schema before production use. Never expose student names, IDs, dates of birth, home addresses, attendance, or individual bus assignments.</p></section>
+</section>
+<section class="card wide">
+<h2>Connect registry API</h2>
+<p class="muted">Enter the public HTTPS API base URL. This page uses public read-only endpoints; never enter API secrets here.</p>
+<p><input id="base" placeholder="https://your-registry-api.example.org" autocomplete="url"></p>
+<p><input id="schoolPath" value="/api/v1/schools" aria-label="Schools endpoint"></p>
+<p><input id="busPath" value="/api/v1/buses" aria-label="Buses endpoint"></p>
+<p><input id="summaryPath" value="/api/v1/reports/summary" aria-label="Summary endpoint"></p>
+<p><input id="schoolYear" value="2026-2027" aria-label="School year"></p>
+<button onclick="loadRegistry()">Connect and refresh</button>
+</section>
+<section class="card wide"><h2>Public school directory</h2><pre id="schoolRows" class="muted">Waiting for configuration.</pre></section>
+<section class="card wide"><h2>Approved bus fleet</h2><pre id="busRows" class="muted">Waiting for configuration.</pre></section>
+<section class="card wide"><h2>Data note</h2><p id="dataNote" class="muted">The API returns only the records and aggregate metrics loaded and approved by its administrators. Empty or zero results do not mean the district has no schools, students, buses, or routes.</p></section>
+<section class="card wide"><h2>Privacy</h2><p class="muted">This dashboard displays public aggregate records only. Do not load student names, student IDs, birth dates, home addresses, attendance records, parent/guardian contacts, disability information, or individual bus assignments.</p></section>
 </main>
 <script>
 async function loadRegistry(){
  const base=document.getElementById('base').value.trim().replace(/\/$/,'');
- const sp=document.getElementById('schoolPath').value.trim(),bp=document.getElementById('busPath').value.trim();
- if(!/^https:\/\//i.test(base)){alert('Use an HTTPS public API base URL.');return}
- const state=document.getElementById('state');state.textContent='Connecting…';
- async function get(path){const r=await fetch(base+path,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+ const schoolPath=document.getElementById('schoolPath').value.trim();
+ const busPath=document.getElementById('busPath').value.trim();
+ const summaryPath=document.getElementById('summaryPath').value.trim();
+ const schoolYear=document.getElementById('schoolYear').value.trim();
+ const state=document.getElementById('state');
+ if(!/^https:\/\//i.test(base)){state.textContent='Enter a valid HTTPS API base URL';return}
+ state.textContent='Connecting…';
+ async function get(path){
+  const response=await fetch(base+path,{headers:{Accept:'application/json'}});
+  if(!response.ok)throw new Error('HTTP '+response.status+' for '+path);
+  return response.json();
+ }
  try{
-  const [s,b]=await Promise.all([get(sp),get(bp)]);
-  const rows=x=>Array.isArray(x)?x:(x.items||x.results||[]);
-  const safe=(arr,kind)=>arr.slice(0,100).map(o=>kind==='schools'?{id:o.id,name:o.name,type:o.school_type,city:o.city,status:o.status}:{route_id:o.route_id,route_name:o.route_name,service_area:o.service_area,status:o.status});
-  const sr=safe(rows(s),'schools'),br=safe(rows(b),'buses');
-  document.getElementById('schools').textContent=rows(s).length;document.getElementById('buses').textContent=rows(b).length;document.getElementById('api').textContent='Online';
-  document.getElementById('schoolRows').textContent=JSON.stringify(sr,null,2);document.getElementById('busRows').textContent=JSON.stringify(br,null,2);state.textContent='Connected to configured public endpoints';
- }catch(e){document.getElementById('api').textContent='Error';state.textContent='Connection failed: '+e.message}
+  const query='?'+new URLSearchParams({school_year:schoolYear}).toString();
+  const [schools,buses,summary]=await Promise.all([
+   get(schoolPath),get(busPath),get(summaryPath+query)
+  ]);
+  const schoolRows=Array.isArray(schools)?schools:[];
+  const busRows=Array.isArray(buses)?buses:[];
+  const safeSchools=schoolRows.slice(0,100).map(row=>({
+   id:row.id,school_name:row.school_name,school_type:row.school_type,
+   grade_span:row.grade_span,status:row.status
+  }));
+  const safeBuses=busRows.slice(0,100).map(row=>({
+   fleet_code:row.fleet_code,vehicle_type:row.vehicle_type,
+   capacity:row.capacity,status:row.status
+  }));
+  document.getElementById('schools').textContent=summary.open_school_count??'—';
+  document.getElementById('buses').textContent=summary.active_published_bus_count??'—';
+  document.getElementById('enrollment').textContent=summary.published_enrollment_total??'—';
+  document.getElementById('api').textContent='Online';
+  document.getElementById('schoolRows').textContent=JSON.stringify(safeSchools,null,2);
+  document.getElementById('busRows').textContent=JSON.stringify(safeBuses,null,2);
+  document.getElementById('dataNote').textContent=summary.data_note||'Only approved aggregate metrics are included in the summary.';
+  state.textContent='Connected — public read-only endpoints';
+ }catch(error){
+  document.getElementById('api').textContent='Error';
+  state.textContent='Connection failed: '+error.message;
+ }
 }
-</script></body></html>
+</script>
+</body>
+</html>
